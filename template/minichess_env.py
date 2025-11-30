@@ -5,16 +5,10 @@ from gymnasium import spaces
 import numpy as np
 
 #%matplotlib inline
-import matplotlib
-matplotlib.use('Agg')  # Use non-interactive backend to avoid memory issues
 import matplotlib.pyplot as plt
 from IPython.display import display, clear_output
 import matplotlib.image as mpimg
 import os
-
-# Suppress matplotlib warnings about too many figures
-import warnings
-warnings.filterwarnings('ignore', category=matplotlib.cbook.mplDeprecation)
 
 class MiniChessEnv(gym.Env):
     def __init__(self):
@@ -26,9 +20,12 @@ class MiniChessEnv(gym.Env):
         self.action_space = spaces.Discrete(625)
 
         self.board = np.zeros((5, 5), dtype=np.int8)
-        # Only create figure when needed (lazy initialization)
-        self.fig = None
-        self.ax = None
+        self.fig, self.ax = plt.subplots(figsize=(7, 5))
+        self.ax.set_xlim(0, 7)  # Extra space for move log
+        self.ax.set_ylim(0, 5)
+        self.ax.set_xticks([])
+        self.ax.set_yticks([])
+        self.ax.set_aspect('equal')
         self.move_log = []
 
     def reset(self, seed=None, options=None):
@@ -51,29 +48,29 @@ class MiniChessEnv(gym.Env):
 
     def render(self):
         clear_output(wait=True)
-        # self.ax.clear()
-        fig, ax = plt.subplots(figsize=(7, 5))
+#        self.ax.clear()
+        fig, ax = plt.subplots(figsize=(7,5))
         # Draw 5x5 board
         square_colors = ['#EEEED2', '#769656']
-        ax.set_xlim(0, 7)
-        ax.set_ylim(0, 5)
+        ax.set_xlim(0,7)
+        ax.set_ylim(0,5)
         ax.set_xticks([])
         ax.set_yticks([])
         ax.set_aspect('equal')
         for r in range(5):
             for c in range(5):
                 color = square_colors[(r + c) % 2]
-                # self.ax.add_patch(plt.Rectangle((c, 4 - r), 1, 1, color=color))
-                ax.add_patch(plt.Rectangle((c, 4 - r), 1, 1, color=color))
+                #self.ax.add_patch(plt.Rectangle((c, 4 - r), 1, 1, color=color))
+                ax.add_patch(plt.Rectangle((c,4-r),1,1,color=color))
 
         # Highlight last move
         if self.move_log:
             _, _, to_row, to_col = self.move_log[-1]
-            ax.add_patch(plt.Rectangle((to_col, 4 - to_row), 1, 1, color='yellow', alpha=0.4))
-            # self.ax.add_patch(plt.Rectangle(
-            #    (to_col, 4 - to_row), 1, 1,
-            #    color='yellow', alpha=0.4
-            # ))
+            ax.add_patch(plt.Rectangle((to_col,4-to_row),1,1,color='yellow',alpha=0.4))
+#            self.ax.add_patch(plt.Rectangle(
+ #               (to_col, 4 - to_row), 1, 1,
+  #              color='yellow', alpha=0.4
+   #         ))
 
         # Map piece values to image files
         piece_map = {
@@ -89,7 +86,7 @@ class MiniChessEnv(gym.Env):
                     file = piece_map[piece]
                     path = os.path.join("minichess_assets", file)
                     img = mpimg.imread(path)
-                    print("Rendering piece:", piece, "->", path)
+#                    print("Rendering piece:", piece,"->", path)
                     ax.imshow(img, extent=(c, c + 1, 4 - r, 5 - r), zorder=10)
 
         # Move log text
@@ -99,13 +96,12 @@ class MiniChessEnv(gym.Env):
             move_str = f"{5 - fr}{chr(fc + 97)} → {5 - tr}{chr(tc + 97)}"
             ax.text(log_x, 4.8 - i, move_str, fontsize=10, va='top')
 
-        # self.fig.canvas.draw()
-        # plt.show(block=False)
-        # self.fig.canvas.flush_events()
+#        self.fig.canvas.draw()
+#        plt.show(block=False)
+  #      self.fig.canvas.flush_events()
         plt.tight_layout()
         display(fig)
         plt.close(fig)
-        
     def get_legal_moves(self):
         legal_moves = []
         for from_row in range(5):
@@ -128,10 +124,16 @@ class MiniChessEnv(gym.Env):
                         legal_moves.append(from_idx * 25 + to_idx)
         return legal_moves
 
+
+
+
+
+
+
+
+
+
     def get_piece_moves(self, piece, r, c):
-        '''
-            Get all possible moves for a given piece at (r, c)
-        '''
         moves = []
         is_white = piece >= 7
         direction = -1 if is_white else 1
@@ -168,7 +170,7 @@ class MiniChessEnv(gym.Env):
         elif piece in [3, 9]:  # Bishop
             for dr, dc in [(-1, -1), (-1, 1), (1, -1), (1, 1)]:
                 for i in range(1, 5):
-                    x, y = r + dr * i, c + dc * i
+                    x, y = r + dr*i, c + dc*i
                     if not on_board(x, y):
                         break
                     if is_empty(x, y):
@@ -182,7 +184,7 @@ class MiniChessEnv(gym.Env):
         elif piece in [4, 10]:  # Rook
             for dr, dc in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
                 for i in range(1, 5):
-                    x, y = r + dr * i, c + dc * i
+                    x, y = r + dr*i, c + dc*i
                     if not on_board(x, y):
                         break
                     if is_empty(x, y):
@@ -197,7 +199,7 @@ class MiniChessEnv(gym.Env):
             for dr, dc in [(-1, -1), (-1, 1), (1, -1), (1, 1),
                            (-1, 0), (1, 0), (0, -1), (0, 1)]:
                 for i in range(1, 5):
-                    x, y = r + dr * i, c + dc * i
+                    x, y = r + dr*i, c + dc*i
                     if not on_board(x, y):
                         break
                     if is_empty(x, y):
@@ -219,6 +221,17 @@ class MiniChessEnv(gym.Env):
 
         return moves
 
+
+
+
+
+
+
+
+
+
+
+
     def step(self, action):
         legal = self.get_legal_moves()
         if action not in legal:
@@ -238,5 +251,5 @@ class MiniChessEnv(gym.Env):
         self.current_player *= -1
         reward = 0  # or +1 if checkmate later
         done = False
-        info = {}
+        info={}
         return self.board, reward, done, False, info
