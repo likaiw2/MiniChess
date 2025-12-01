@@ -1,3 +1,4 @@
 minichess_assets/
 *.pyc
 dqn_model.pth
+screenshots/

@@ -67,31 +67,24 @@ def evaluate_board(board, player):
 
 def get_reward(env, done, winner, player, prev_board=None, curr_board=None):
     """
-    计算奖励 - 基于总棋子价值变化
-
-    Input:
-        prev_board: 移动前的棋盘
-        curr_board: 移动后的棋盘
+    计算奖励 - 输赢为主 + 小的中间奖励
     """
-    reward = 0
-
-    # 游戏结束奖励 (最重要)
     if done:
         if winner == player:
-            reward += 1.0   # 赢了
+            return 1.0    # 赢了
         elif winner == -player:
-            reward -= 1.0   # 输了
+            return -1.0   # 输了
         else:
-            reward -= 0.5   # 平局
+            return 0.0    # 平局
 
-    # 棋子价值变化奖励
-    elif prev_board is not None and curr_board is not None:
+    # 中间奖励：很小的棋子价值变化
+    if prev_board is not None and curr_board is not None:
         prev_score = evaluate_board(prev_board, player)
         curr_score = evaluate_board(curr_board, player)
-        # 价值差的变化，乘以小系数避免主导输赢奖励
-        reward += (curr_score - prev_score) * 0.5
+        delta = (curr_score - prev_score) * 0.05  # 系数更小
+        return max(-0.05, min(0.05, delta))  # 限制更严格
 
-    return reward
+    return 0.0
 
 
 def check_game_over(env):
@@ -175,12 +168,13 @@ def train_dqn(num_episodes=10000, save_every=500, model_path="dqn_model.pth"):
     """
     env = MiniChessEnv()
     trainer = DQNTrainer(
-        lr=5e-5,           # 降低学习率
-        gamma=0.99,
+        lr_start=5e-4,     # 降低学习率，更稳定
+        lr_end=1e-5,
+        gamma=0.95,        # 降低 gamma，更关注短期奖励
         epsilon_start=1.0,
-        epsilon_end=0.05,
-        epsilon_decay=0.9999,  # 更慢的衰减
-        batch_size=128         # 更大的 batch size
+        epsilon_end=0.1,   # 提高最小探索率
+        decay_episodes=num_episodes * 0.7,  # 更慢的衰减
+        batch_size=64      # 减小 batch size，更频繁更新
     )
     
     # 尝试加载已有模型
@@ -210,60 +204,84 @@ def train_dqn(num_episodes=10000, save_every=500, model_path="dqn_model.pth"):
 
         # 课程学习：计算 self-play 概率
         # 早期 (episode=0): self_play_prob = 0 (全部 vs random)
-        # 后期 (episode=num_episodes): self_play_prob = 1 (全部 self-play)
-        self_play_prob = min(1.0, episode / (num_episodes * 0.5))  # 前 50% 逐渐过渡
-        use_self_play = random.random() < self_play_prob
+        # 后期: 最多 50% self-play，保证一半时间和 random 对战
+        # 暂时完全禁用 Self-Play，只和 Random 对战
+        use_self_play = False
+        self_play_prob = 0.0
 
         # 随机选择 DQN 扮演哪一方（避免只学一方）
-        dqn_player = random.choice([1, -1]) if not use_self_play else None
+        dqn_player = random.choice([1, -1])
+
+        # 用于延迟存储经验
+        pending_experience = None
 
         while steps < max_steps:
             player = env.current_player
             legal_moves = env.get_legal_moves()
 
             if not legal_moves:
+                # 存储最后一个待处理的经验
+                if pending_experience is not None:
+                    s, a, r, ns, d = pending_experience
+                    trainer.memory.push(s, a, r, ns, d)
+                    pending_experience = None
                 break
 
-            # 预处理当前状态 - 返回 numpy 用于存储
-            state = preprocess_state(board, player, as_tensor=False)
+            # 判断是否是 DQN 的回合
+            is_dqn_turn = use_self_play or (player == dqn_player)
 
-            # 选择动作：根据训练模式决定
-            if use_self_play:
-                # Self-play: 双方都用 DQN
+            if is_dqn_turn:
+                # 如果有待处理的经验，现在可以存储了（因为对手已经走完）
+                if pending_experience is not None:
+                    s, a, r, _, _ = pending_experience
+                    # 🔑 关键：next_state 是对手走完后的真实状态！
+                    real_next_state = preprocess_state(board, dqn_player, as_tensor=False)
+                    trainer.memory.push(s, a, r, real_next_state, 0.0)  # done=False
+                    pending_experience = None
+
+                # DQN 选择动作
+                state = preprocess_state(board, player, as_tensor=False)
                 action = trainer.select_action(board, legal_moves, player)
-            else:
-                # vs Random: DQN 只扮演一方
-                if player == dqn_player:
-                    action = trainer.select_action(board, legal_moves, player)
+                prev_board = board.copy()
+
+                # 执行动作
+                next_board, _, _, _, _ = env.step(action)
+                done, winner = check_game_over(env)
+
+                # 计算奖励
+                reward = get_reward(env, done, winner, player, prev_board, next_board)
+                total_reward += reward
+
+                if done:
+                    # 游戏结束，直接存储
+                    next_state = preprocess_state(next_board, player, as_tensor=False)
+                    trainer.memory.push(state, action, reward, next_state, 1.0)
                 else:
-                    action = random.choice(legal_moves)  # 对手用随机
+                    # 游戏未结束，等对手走完后再存储
+                    pending_experience = (state, action, reward, None, None)
+            else:
+                # 对手（Random）的回合
+                action = random.choice(legal_moves)
+                prev_board = board.copy()
+                next_board, _, _, _, _ = env.step(action)
+                done, winner = check_game_over(env)
 
-            # 保存移动前的棋盘（用于计算奖励）
-            prev_board = board.copy()
+                # 如果对手走完后游戏结束，存储 DQN 的最后一个经验
+                if done and pending_experience is not None:
+                    s, a, r, _, _ = pending_experience
+                    # 对手赢了 = DQN 输了
+                    final_reward = r + get_reward(env, done, winner, dqn_player, prev_board, next_board)
+                    final_state = preprocess_state(next_board, dqn_player, as_tensor=False)
+                    trainer.memory.push(s, a, final_reward, final_state, 1.0)
+                    pending_experience = None
 
-            # 执行动作
-            next_board, _, _, _, _ = env.step(action)
-
-            # 检查游戏是否结束
-            done, winner = check_game_over(env)
-
-            # 计算奖励 - 基于棋子价值变化
-            reward = get_reward(env, done, winner, player, prev_board, next_board)
-
-            # 预处理下一个状态 - 返回 numpy 用于存储
-            next_state = preprocess_state(next_board, player, as_tensor=False)
-
-            # 存储经验
-            trainer.memory.push(state, action, reward, next_state, float(done))
+            board = next_board
+            steps += 1
 
             # 训练
             loss = trainer.train_step()
             if loss > 0:
                 losses.append(loss)
-
-            total_reward += reward
-            board = next_board
-            steps += 1
 
             if done:
                 if winner == 1:
@@ -277,6 +295,9 @@ def train_dqn(num_episodes=10000, save_every=500, model_path="dqn_model.pth"):
         episode_rewards.append(total_reward)
         episode_lengths.append(steps)
 
+        # 更新 epsilon 和学习率（基于 episode 线性衰减）
+        trainer.update_epsilon_and_lr(episode)
+
         # 每100个episode评估并打印统计
         if (episode + 1) % 100 == 0:
             avg_reward = np.mean(episode_rewards[-100:])
@@ -286,7 +307,7 @@ def train_dqn(num_episodes=10000, save_every=500, model_path="dqn_model.pth"):
             print(f"Episode {episode + 1}/{num_episodes}")
             print(f"{'='*50}")
             print(f"  Avg Reward: {avg_reward:.2f}, Avg Length: {avg_length:.1f}")
-            print(f"  Epsilon: {trainer.epsilon:.4f}")
+            print(f"  Epsilon: {trainer.epsilon:.4f}, LR: {trainer.get_lr():.2e}")
             print(f"  Self-Play Prob: {min(1.0, episode / (num_episodes * 0.5)):.2f}")
             if losses:
                 print(f"  Avg Loss: {np.mean(losses[-100:]):.4f}")

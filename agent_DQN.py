@@ -80,7 +80,7 @@ class ReplayBuffer:
         sample: 随机采样 batch_size 个经验
         __len__: 返回当前经验数量
     '''
-    def __init__(self, capacity=100000):
+    def __init__(self, capacity=20000):  # 减小 buffer，新经验占比更高
         self.buffer = deque(maxlen=capacity)
     
     def push(self, state, action, reward, next_state, done):
@@ -98,26 +98,49 @@ class ReplayBuffer:
 
 class DQNTrainer:
     """DQN 训练器 - 使用 Double DQN 和 Huber Loss"""
-    def __init__(self, lr=5e-5, gamma=0.99, epsilon_start=1.0,
-                 epsilon_end=0.05, epsilon_decay=0.9999, batch_size=128):
+    def __init__(self, lr_start=1e-3, lr_end=1e-5, gamma=0.99, epsilon_start=1.0,
+                 epsilon_end=0.05, decay_episodes=5000, batch_size=128):
         self.policy_net = DQN().to(device)
         self.target_net = DQN().to(device)
         self.target_net.load_state_dict(self.policy_net.state_dict())
         self.target_net.eval()
 
-        self.optimizer = optim.Adam(self.policy_net.parameters(), lr=lr)
+        # 初始学习率设为 lr_start
+        self.lr_start = lr_start
+        self.lr_end = lr_end
+        self.optimizer = optim.Adam(self.policy_net.parameters(), lr=lr_start)
         self.memory = ReplayBuffer()
 
         self.gamma = gamma
-        self.epsilon = epsilon_start
+        self.epsilon_start = epsilon_start
         self.epsilon_end = epsilon_end
-        self.epsilon_decay = epsilon_decay
+        self.decay_episodes = decay_episodes  # 在多少 episode 内完成衰减
+        self.epsilon = epsilon_start
         self.batch_size = batch_size
-        self.update_target_every = 2000  # 增加更新间隔
+        self.update_target_every = 2000
         self.steps = 0
+        self.current_episode = 0
 
         # 使用 Huber Loss (Smooth L1) 更稳定
         self.loss_fn = nn.SmoothL1Loss()
+
+    def update_epsilon_and_lr(self, episode):
+        """基于 episode 线性衰减 epsilon 和学习率"""
+        self.current_episode = episode
+        # 线性衰减进度
+        progress = min(1.0, episode / self.decay_episodes)
+
+        # 衰减 epsilon
+        self.epsilon = self.epsilon_start + (self.epsilon_end - self.epsilon_start) * progress
+
+        # 衰减学习率
+        new_lr = self.lr_start + (self.lr_end - self.lr_start) * progress
+        for param_group in self.optimizer.param_groups:
+            param_group['lr'] = new_lr
+
+    def get_lr(self):
+        """获取当前学习率"""
+        return self.optimizer.param_groups[0]['lr']
     
     def select_action(self, board, legal_moves, player):
         '''
@@ -170,7 +193,14 @@ class DQNTrainer:
             next_actions = self.policy_net(next_states).argmax(1, keepdim=True)
             # 用 target_net 计算该动作的 Q 值
             next_q = self.target_net(next_states).gather(1, next_actions).squeeze()
+
+            # 限制 next_q 范围，防止 Q 值爆炸（放宽到 [-5, 5]）
+            next_q = torch.clamp(next_q, -5.0, 5.0)
+
             target_q = rewards + (1 - dones) * self.gamma * next_q
+
+            # 限制 target_q 范围
+            target_q = torch.clamp(target_q, -5.0, 5.0)
 
         # 使用 Huber Loss
         loss = self.loss_fn(current_q.squeeze(), target_q)
@@ -178,21 +208,17 @@ class DQNTrainer:
         # 优化
         self.optimizer.zero_grad()
         loss.backward()
-        torch.nn.utils.clip_grad_norm_(self.policy_net.parameters(), 10.0)
+        # 🔑 关键：更严格的梯度裁剪
+        torch.nn.utils.clip_grad_norm_(self.policy_net.parameters(), 1.0)
         self.optimizer.step()
 
-        # 更新 epsilon
-        self.epsilon = max(self.epsilon_end, self.epsilon * self.epsilon_decay)
+        # epsilon 现在由 update_epsilon() 在每个 episode 结束时更新
 
-        # 定期更新目标网络
+        # 只用 Soft update (更稳定)
         self.steps += 1
-        if self.steps % self.update_target_every == 0:
-            self.target_net.load_state_dict(self.policy_net.state_dict())
-
-        # Soft update
-        τ = 0.005
+        τ = 0.001  # 更小的 τ 值，更稳定
         for target_param, policy_param in zip(
-            self.target_net.parameters(), 
+            self.target_net.parameters(),
             self.policy_net.parameters()
         ):
             target_param.data.copy_(
