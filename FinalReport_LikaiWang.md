@@ -4,7 +4,7 @@
 
 This report presents the design, implementation, and evaluation of a Proximal Policy Optimization (PPO) agent for playing MiniChess, a simplified 5×5 chess variant. We have tried Q-learning, DQN, Actor-critic methods, but they can't reach a high win rate. Finally we choose PPO to implement our Agent. Our PPO agent achieves a win rate of over 90% against random opponents and demonstrates strategic gameplay including piece development, tactical captures, and king attacks. We detail the mathematical foundations of RL models, our training methodology, and provide case studies of self-play games to analyze agent behavior.
 
----
+
 
 ## 1. Introduction
 
@@ -12,9 +12,9 @@ This report presents the design, implementation, and evaluation of a Proximal Po
 
 MiniChess is a simplified chess variant played on a 5×5 board with reduced piece sets. Each player controls: 1 King, 1 Queen, 1 Rook, 1 Bishop, 1 Knight, and 5 Pawns. The game follows standard chess rules with the objective of capturing the opponent's King or prevent the opponent from being able to take any legal action in the next step.
 
-<img src="template/board.jpeg" alt="MiniChess Board" width="300">
+<img src="template/board.jpeg" alt="MiniChess Board" width="200">
 
-*Figure 1: MiniChess board with piece symbols*
+*Figure 1: MiniChess board with piece symbols. The handwritten numbers represent the state numbers of each grid.*
 
 ### 1.2 Motivation
 
@@ -27,7 +27,7 @@ Traditional game-playing AI relies on search algorithms like Minimax with alpha-
 - Train both agents and compare their performance against random opponents
 - Analyze the learned strategies through self-play evaluation
 
----
+
 
 ## 2. Related Work
 
@@ -87,7 +87,7 @@ Games have served as crucial benchmarks for RL research:
 
 Traditional chess engines like **Stockfish** rely on alpha-beta search with handcrafted evaluation functions. **Leela Chess Zero** demonstrated that pure neural network approaches trained via self-play can match traditional engines, validating deep RL for perfect-information games.
 
----
+
 
 ## 3. Reinforcement Learning Model
 
@@ -132,7 +132,7 @@ $$L(\theta) = \mathbb{E}_{(s,a,r,s') \sim \mathcal{D}} \left[ \left( r + \gamma 
 We selected PPO as our final algorithm for several advantages:
 
 | Aspect | DQN | PPO |
-|--------|-----|-----|
+|--|--|--|
 | Policy Type | Implicit (derived from Q) | Explicit (direct output) |
 | Action Selection | Deterministic (argmax Q) | Stochastic (sample from π) |
 | Training Stability | Moderate (needs target net) | High (clipped objective) |
@@ -206,7 +206,7 @@ where:
 - $c_1 = 0.5$ (value coefficient)
 - $c_2 = 0.01$ (entropy coefficient)
 
----
+
 
 ## 4. Training Methodology
 
@@ -224,7 +224,7 @@ We employ an Actor-Critic architecture with shared feature extraction:
 ### 4.2 Training Configuration
 
 | Hyperparameter | Value | Description |
-|----------------|-------|-------------|
+|-|-|-|
 | Learning Rate | 3×10⁻⁴ | Adam optimizer |
 | Discount Factor (γ) | 0.99 | Future reward weighting |
 | GAE Lambda (λ) | 0.95 | Advantage estimation |
@@ -257,7 +257,7 @@ Illegal actions receive $-\infty$ logits before softmax normalization.
 We use a sparse reward structure with minimal shaping:
 
 | Event | Reward |
-|-------|--------|
+|-|--|
 | Win (capture King) | +1.0 |
 | Loss | -1.0 |
 | Draw (max steps) | 0.0 |
@@ -277,7 +277,7 @@ Key observations:
 - **Episode Length**: Decreases as agent learns to win faster
 - **Reward**: Stabilizes around 0.9, indicating consistent wins
 
----
+
 
 ## 5. Challenges and Lessons Learned
 
@@ -288,7 +288,7 @@ Key observations:
 **Journey**:
 
 | Algorithm | Win Rate | Key Issue |
-|-----------|----------|-----------|
+|--|-|--|
 | Q-Learning | < 40% | State space too large for tabular method |
 | DQN | < 60% | Works well, but value-based limitations |
 | PPO | > 90% | Best stability and policy flexibility |
@@ -302,7 +302,7 @@ Key observations:
 **Experiments with DQN**:
 
 | Opponent | Observation |
-|----------|-------------|
+|-|-|
 | Random Agent | Stable learning, consistent improvement |
 | Self-Play | Model tends to "slack off"—finds degenerate equilibria, win rate drops |
 | MiniMax | Too strong initially, agent struggles to get positive rewards |
@@ -338,7 +338,7 @@ Key observations:
 4. **PPO is Robust**: Default hyperparameters work well without extensive tuning
 5. **Opponent Matters**: Self-play can lead to degenerate strategies; curriculum learning with progressively stronger opponents is more reliable
 
----
+
 
 ## 6. Case Studies of Selected Self-Play Games
 
@@ -436,7 +436,7 @@ Move 11: Gold c3→e5    (Queen captures Silver King!)
 ### 6.4 Behavioral Patterns Identified
 
 | Pattern | Frequency | Description |
-|---------|-----------|-------------|
+|--|--|-|
 | Center Pawn Opening | Very High | c2→c3 is the most common first move |
 | Queen Development | High | Early Queen activation (d1→c2) for central control |
 | King Hunting | High | Actively seeks paths to capture opponent's King |
@@ -454,7 +454,7 @@ Move 11: Gold c3→e5    (Queen captures Silver King!)
 
 4. **Punishing Passive Play**: When Silver made suboptimal moves (like flank pawn advances), Gold quickly exploited the tempo loss.
 
----
+
 
 ## 7. Conclusion and Future Work
 
@@ -485,7 +485,7 @@ We successfully implemented a PPO-based reinforcement learning agent for MiniChe
 3. **Curriculum Learning**: Progressive difficulty from random → weak → strong opponents
 4. **Transfer Learning**: Apply learned features to full-size chess
 
----
+
 
 ## References
 
@@ -519,30 +519,27 @@ We successfully implemented a PPO-based reinforcement learning agent for MiniChe
 
 14. Schulman, J., Wolski, F., Dhariwal, P., Radford, A., & Klimov, O. (2017). Proximal Policy Optimization Algorithms. *arXiv preprint arXiv:1707.06347*.
 
----
+15. Tesauro, G. (1995). Temporal Difference Learning and TD-Gammon. *Communications of the ACM*, 38(3), 58-68.
+
+16. Silver, D., et al. (2016). Mastering the Game of Go with Deep Neural Networks and Tree Search. *Nature*, 529(7587), 484-489.
+
+17. Silver, D., et al. (2017). Mastering Chess and Shogi by Self-Play with a General Reinforcement Learning Algorithm. *arXiv preprint arXiv:1712.01815*.
+
+18. Berner, C., et al. (2019). Dota 2 with Large Scale Deep Reinforcement Learning. *arXiv preprint arXiv:1912.06680*.
+
+19. Schrittwieser, J., et al. (2020). Mastering Atari, Go, Chess and Shogi by Planning with a Learned Model. *Nature*, 588(7839), 604-609.
+
+
 
 ## Appendix A: Hyperparameter Sensitivity
 
 | Parameter | Tested Range | Best Value | Impact |
-|-----------|--------------|------------|--------|
+|--|--|--|--|
 | Learning Rate | 1e-4 to 1e-3 | 3e-4 | High |
 | Clip Epsilon | 0.1 to 0.3 | 0.2 | Medium |
 | GAE Lambda | 0.9 to 0.99 | 0.95 | Medium |
 | Entropy Coef | 0.001 to 0.1 | 0.01 | Low |
 
-## Appendix B: Code Structure
+## Appendix B: How to Run the Code
 
-```
-├── agent_PPO.py          # PPO implementation
-│   ├── ActorCritic       # Neural network
-│   ├── RolloutBuffer     # Experience storage
-│   ├── PPOTrainer        # Training logic
-│   └── Agent             # Inference interface
-├── train_ppo.py          # Training script
-├── test_ppo.py           # Evaluation script
-└── template/
-    └── minichess_env.py  # Environment
-    └── match_runner.py   # Game loop
-    └── minichess_assets/  # Piece images
-```
-
+Put `minichess_env.py`, `agent_likai.py` and `model_likai.pth` under the same path.

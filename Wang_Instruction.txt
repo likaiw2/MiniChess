@@ -1,0 +1,5 @@
+Before loading this agent, please make sure the Agent file is 
+in the same directory as the "minichess_env.py" and "match_runner.py" file.
+
+The weight is stored in "Wang_model.pth". You should put it in the same directory as the "Wang_Agent.py" file.
+And make sure to change the "model_path" in the "Wang_Agent.py" file to the correct path.

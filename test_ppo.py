@@ -8,7 +8,7 @@ import os
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'template'))
 
-from template.minichess_env import MiniChessEnv
+from minichess_env import MiniChessEnv
 from agent_PPO import Agent as PPOAgent
 import random
 
